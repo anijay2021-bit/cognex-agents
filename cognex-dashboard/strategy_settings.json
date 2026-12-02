@@ -44,5 +44,6 @@
   "s18s_sl_value": 27.0,
   "s18s_min_price": 80.0,
   "s18s_product": "CARRYFORWARD",
-  "sd_lots": 10
+  "sd_lots": 10,
+  "sd_buy_sl": 7.0
 }
