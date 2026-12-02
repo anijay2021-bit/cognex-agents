@@ -36,7 +36,15 @@ DEFAULTS = {
     "signal_mode": "cross",      # cross = alert on the crossing candle only | always = every close above/below
     "scan_until": "15:15",       # last candle-close time scanned (IST)
     "squareoff_time": "15:15",   # INTRADAY signals are closed at this time
+    "timeframe": "1d",           # 1m 2m 3m 5m 10m 15m 30m 1h 4h 1d
 }
+
+# timeframe -> (bar minutes, Angel One interval used for fetching, base-bar minutes, max calendar days per request)
+TFS = {"1m": (1, "ONE_MINUTE", 1, 28), "2m": (2, "ONE_MINUTE", 1, 28), "3m": (3, "THREE_MINUTE", 3, 55),
+       "5m": (5, "FIVE_MINUTE", 5, 90), "10m": (10, "TEN_MINUTE", 10, 90), "15m": (15, "FIFTEEN_MINUTE", 15, 90),
+       "30m": (30, "THIRTY_MINUTE", 30, 90), "1h": (60, "ONE_HOUR", 60, 90), "4h": (240, "ONE_HOUR", 60, 90),
+       "1d": (1440, "ONE_DAY", None, 400)}
+SESSION_OPEN, SESSION_CLOSE = dt.time(9, 15), dt.time(15, 30)
 
 os.makedirs(os.path.join(BASE, "logs"), exist_ok=True)
 log = logging.getLogger("stocks18")
@@ -78,7 +86,7 @@ PY_FILE = os.path.join(BASE, "config", "settings.py")   # edited from dashboard 
 _PYKEYS = {"SCAN_ENABLED": "scan_enabled", "LOTS": "lots", "PRODUCT": "product", "TGT_MODE": "tgt_mode",
            "TGT_VALUE": "tgt_value", "SL_MODE": "sl_mode", "SL_VALUE": "sl_value", "MIN_PRICE": "min_price",
            "SMA_PERIOD": "sma_period", "SIGNAL_MODE": "signal_mode", "SCAN_UNTIL": "scan_until",
-           "SQUAREOFF_TIME": "squareoff_time"}
+           "SQUAREOFF_TIME": "squareoff_time", "TIMEFRAME": "timeframe"}
 
 
 def read_py_settings():
@@ -120,6 +128,10 @@ def get_settings():
         s["tgt_mode"] = "absolute" if str(s["tgt_mode"]).lower().startswith("a") else "percent"
         s["sl_mode"] = "absolute" if str(s["sl_mode"]).lower().startswith("a") else "percent"
         s["signal_mode"] = "always" if str(s["signal_mode"]).lower() == "always" else "cross"
+        s["timeframe"] = str(s["timeframe"]).strip().lower()
+        if s["timeframe"] not in TFS:
+            log.warning("unknown timeframe %r - using 1d", s["timeframe"])
+            s["timeframe"] = "1d"
     except Exception as e:
         log.warning("bad settings (%s) - using defaults", e)
         return dict(DEFAULTS)
@@ -252,9 +264,9 @@ class Angel:
                 time.sleep(1)
         return None
 
-    def candles(self, token, frm, to):
+    def candles(self, token, frm, to, interval="ONE_DAY"):
         d = self.post("/rest/secure/angelbroking/historical/v1/getCandleData",
-                      {"exchange": "NSE", "symboltoken": str(token), "interval": "ONE_DAY",
+                      {"exchange": "NSE", "symboltoken": str(token), "interval": interval,
                        "fromdate": frm.strftime("%Y-%m-%d %H:%M"), "todate": to.strftime("%Y-%m-%d %H:%M")})
         return d or []
 
@@ -460,21 +472,56 @@ def fmt_signal(sig, opt, entry, tgt, sl, S):
     return "\n".join(lines)
 
 
+def bar_close(ts, M):
+    """close time of the bar that starts at ts and lasts M minutes (clipped to the 15:30 session end)."""
+    end = ts.replace(hour=SESSION_CLOSE.hour, minute=SESSION_CLOSE.minute, second=0, microsecond=0)
+    return min(ts + dt.timedelta(minutes=M), end)
+
+
+def resample(cl, k):
+    """merge k consecutive base bars per trading day (first bar's time, last bar's close)."""
+    if k <= 1:
+        return cl
+    days, out = {}, []
+    for t, c in cl:
+        days.setdefault(t.date(), []).append((t, c))
+    for d in sorted(days):
+        rows = days[d]
+        for i in range(0, len(rows), k):
+            out.append((rows[i][0], rows[min(i + k, len(rows)) - 1][1]))
+    return out
+
+
+def get_bars(A, tok, b, S, P):
+    """closed bars up to boundary b for the chosen timeframe -> [(bar start, close)] or None if data is not current."""
+    M, interval, base, cap = TFS[S["timeframe"]]
+    if S["timeframe"] == "1d":
+        frm = (b - dt.timedelta(days=P * 2 + 20)).replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        per_day = max(1, 375 // M)
+        days = min(cap, int((P + 2) / per_day * 1.6) + 5)
+        frm = (b - dt.timedelta(days=days)).replace(hour=9, minute=15, second=0, microsecond=0)
+    cl = []
+    for r in A.candles(tok, frm, b, interval):
+        try:
+            cl.append((dt.datetime.fromisoformat(r[0]).astimezone(IST), float(r[4])))
+        except Exception:
+            continue
+    if S["timeframe"] == "1d":
+        cl = [(t, c) for t, c in cl if t.date() <= b.date()]
+        return cl if cl and cl[-1][0].date() == b.date() else None     # today's (forming) daily candle
+    cl = resample(cl, M // base)
+    cl = [(t, c) for t, c in cl if bar_close(t, M) <= b + dt.timedelta(seconds=1)]
+    return cl if cl and bar_close(cl[-1][0], M) == b else None          # last bar must be the one closing at b
+
+
 def scan(A, b, S):
     t0 = time.time()
     P = S["sma_period"]
-    frm = (b - dt.timedelta(days=P * 2 + 20)).replace(hour=0, minute=0, second=0, microsecond=0)
     found, ok, skip = [], 0, 0
     for sym, tok in STATE["eligible"]:
-        rows = A.candles(tok, frm, b)
-        cl = []
-        for r in rows:
-            try:
-                cl.append((dt.datetime.fromisoformat(r[0]).astimezone(IST), float(r[4])))
-            except Exception:
-                continue
-        cl = [(t, c) for t, c in cl if t.date() <= b.date()]
-        if len(cl) < P + 1 or cl[-1][0].date() != b.date():      # need today's (forming) daily candle
+        cl = get_bars(A, tok, b, S, P)
+        if not cl or len(cl) < P + 1:
             skip += 1
             continue
         ok += 1
@@ -492,7 +539,7 @@ def scan(A, b, S):
     msgs = process_signals(A, found, S)
     if ok == 0 and STATE["warned_nodata"] != b.date():
         STATE["warned_nodata"] = b.date()
-        tg("18SMA-Stocks: no fresh daily candles for any stock at %s (market holiday or Angel One data issue)." % b.strftime("%H:%M"))
+        tg("18SMA-Stocks: no fresh %s candles for any stock at %s (market holiday or Angel One data issue)." % (S["timeframe"], b.strftime("%H:%M")))
     if msgs:
         send_alerts(msgs)
     dur = round(time.time() - t0)
@@ -590,9 +637,21 @@ def fin(o, price, now, reason):
 
 
 # ----------------------------------------------------------------------------- main loop
-def last_boundary(now):
-    b = now.replace(hour=DAILY_SCAN_AT.hour, minute=DAILY_SCAN_AT.minute, second=0, microsecond=0)
-    return b if now >= b else None      # one scan per day at DAILY_SCAN_AT
+def last_boundary(now, tf="1d"):
+    """latest bar-close time <= now. Daily: one scan at DAILY_SCAN_AT. Intraday: bars start at 09:15, close every M min (last clipped to 15:30)."""
+    if tf == "1d":
+        b = now.replace(hour=DAILY_SCAN_AT.hour, minute=DAILY_SCAN_AT.minute, second=0, microsecond=0)
+        return b if now >= b else None
+    M = TFS[tf][0]
+    start = now.replace(hour=SESSION_OPEN.hour, minute=SESSION_OPEN.minute, second=0, microsecond=0)
+    end = now.replace(hour=SESSION_CLOSE.hour, minute=SESSION_CLOSE.minute, second=0, microsecond=0)
+    closes, t = [], start + dt.timedelta(minutes=M)
+    while t < end:
+        closes.append(t)
+        t += dt.timedelta(minutes=M)
+    closes.append(end)
+    done = [c for c in closes if c <= now]
+    return done[-1] if done else None
 
 
 def main():
@@ -613,7 +672,7 @@ def main():
         sys.exit(1)
     A = Angel(ENV)
     log.info("18SMA-Stocks agent started")
-    tg("18SMA-Stocks agent started (daily 18 SMA scan at 15:25 IST on NSE F&O stocks).")
+    tg("18SMA-Stocks agent started (%s 18 SMA scan on NSE F&O stocks)." % get_settings()["timeframe"])
     last_mon = 0.0
     while True:
         try:
@@ -623,7 +682,7 @@ def main():
                 if STATE["day"] != now.date():
                     A.jwt = None
                     prepare_day(A, S)
-                b = last_boundary(now)
+                b = last_boundary(now, S["timeframe"])
                 if (b and b != STATE["scanned"] and S["scan_enabled"] and now >= b + dt.timedelta(seconds=10)
                         and b.time() <= hhmm(S["scan_until"], dt.time(15, 15))):
                     STATE["scanned"] = b
