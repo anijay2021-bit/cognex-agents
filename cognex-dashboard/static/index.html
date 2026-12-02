@@ -226,7 +226,7 @@ select.si{text-align:left;width:160px;cursor:pointer}
   <!-- Agent Cards -->
   <div class="ar">
     <div class="ac" id="card-stocks18">
-      <div class="atp"><div><div class="an">18SMA-Stocks</div><div class="as2">F&amp;O stocks - Daily 18 SMA alerts (Angel One)</div></div><div class="sp unknown" id="pill-stocks18"><div class="spd"></div><span>-</span></div></div>
+      <div class="atp"><div><div class="an">18SMA-Stocks</div><div class="as2">F&amp;O stocks - 18 SMA alerts (Angel One)</div></div><div class="sp unknown" id="pill-stocks18"><div class="spd"></div><span>-</span></div></div>
       <div class="asts"><div class="ast"><div class="al">Scans</div><div class="av" style="font-size:11px;color:#64748b">every 15 min</div></div><div class="ast"><div class="al">Signals</div><div class="av" style="font-size:11px"><a href="/stocks18.html" target="_blank">View signals</a> &middot; settings in Settings tab</div></div></div>
       <div class="abt"><div class="ab start" onclick="act('stocks18','start')">Start</div><div class="ab stop" onclick="act('stocks18','stop')">Stop</div><div class="ab restart" onclick="act('stocks18','restart')">Restart</div></div>
     </div>
@@ -610,7 +610,7 @@ const GROUPS=[
   {id:'sma18',label:'18SMA — Breakout Strategy'},{id:'stocks18',label:'18SMA-Stocks'},{id:'vwap',label:'VWAP — Mean Reversion'},{id:'straddle',label:'Straddle Agent'},
 ];
 const GMAP={
-  stocks18:['s18s_scan_enabled','s18s_product','s18s_lots','s18s_min_price','s18s_signal_mode','s18s_tgt_mode','s18s_tgt_value','s18s_sl_mode','s18s_sl_value','s18s_scan_until','s18s_squareoff'],
+  stocks18:['s18s_scan_enabled','s18s_product','s18s_lots','s18s_min_price','s18s_signal_mode','s18s_timeframe','s18s_tgt_mode','s18s_tgt_value','s18s_sl_mode','s18s_sl_value','s18s_scan_until','s18s_squareoff'],
   straddle:['sd_lots','sd_entry','sd_roll','sd_min_days','sd_buy_sl','sd_max_loss'],
   sma18:['s18_timeframe','s18_sl_mode','s18_sl_value','s18_target_mode','s18_target_value','s18_daily_loss','s18_nifty_lots','s18_nifty_lot_size','s18_banknifty_lots','s18_banknifty_lot_size','s18_sensex_lots','s18_sensex_lot_size'],vwap:['vwap_timeframe','vwap_sl_buffer','vwap_daily_loss','vwap_nifty_lots','vwap_nifty_lot_size','vwap_banknifty_lots','vwap_banknifty_lot_size','vwap_sensex_lots','vwap_sensex_lot_size'],
 };
