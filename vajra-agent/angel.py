@@ -127,11 +127,19 @@ class Angel:
         start = t - dt.timedelta(days=days)
         while start < t:                       # ONE_MINUTE allows up to 30 days per call
             end = min(start + dt.timedelta(days=29), t)
-            self._pace()
-            r = self.sc.getCandleData({"exchange": "BSE", "symboltoken": self.index_token,
-                                       "interval": "ONE_MINUTE",
-                                       "fromdate": start.strftime("%Y-%m-%d 09:15"),
-                                       "todate": end.strftime("%Y-%m-%d %H:%M")})
+            r = None
+            for attempt in range(5):           # AngelOne rate limit is shared with straddle-agent
+                self._pace()
+                try:
+                    r = self.sc.getCandleData({"exchange": "BSE", "symboltoken": self.index_token,
+                                               "interval": "ONE_MINUTE",
+                                               "fromdate": start.strftime("%Y-%m-%d 09:15"),
+                                               "todate": end.strftime("%Y-%m-%d %H:%M")})
+                    if r and r.get("status"):
+                        break
+                except Exception as e:
+                    self.log(f"getCandleData attempt {attempt + 1}: {str(e)[:90]}")
+                time.sleep(2 + attempt * 2)
             if not r or not r.get("status"):
                 self.log(f"getCandleData failed: {str(r)[:150]}")
                 if r and str(r.get("errorcode", "")).startswith("AG8"):   # token problems -> re-login next time
