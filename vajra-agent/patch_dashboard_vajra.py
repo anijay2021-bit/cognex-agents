@@ -37,12 +37,13 @@ VAJRA_AGENT = '''    "vajra": {
         "db":           f"{BASE}/vajra-agent/cognex_agent.db",
         "log":          f"{BASE}/vajra-agent/logs/vajra.log",
         "strategies":   ["Sensex UT Bot + HMA + Opening-Range trend rider (20-min)"],
-        "broker_data":  "Fyers",
+        "broker_data":  "AngelOne",
         "broker_exec":  "Paper",
     },
 '''
 def f_config(s):
     s = re.sub(r'    "vwap": \{.*?\n    \},\n', "", s, flags=re.S)
+    s = re.sub(r'("vajra": \{.*?"broker_data":\s*)"Fyers"', r'\1"AngelOne"', s, count=1, flags=re.S)
     if '"vajra": {' not in s:
         s = sub1(r'(    "stocks18": \{)', VAJRA_AGENT.replace("\\", "\\\\") + r"\1", s, what="config.py anchor stocks18")
     return s
@@ -83,13 +84,14 @@ edit("cognex-dashboard/routers/config_editor.py", f_editor, "params: -vwap_* +vj
 
 # 3. static/index.html
 CARD = ('    <div class="ac" id="card-vajra">\n'
-        '      <div class="atp"><div><div class="an">Vajra</div><div class="as2">Kiran - r14592 - Sensex UT Bot + HMA + Opening Range, 20-min (PAPER)</div></div><div class="sp unknown" id="pill-vajra"><div class="spd"></div><span>-</span></div></div>\n'
+        '      <div class="atp"><div><div class="an">Vajra</div><div class="as2">Kiran - r14592 - Sensex UT Bot + HMA + Opening Range, 20-min - AngelOne (PAPER)</div></div><div class="sp unknown" id="pill-vajra"><div class="spd"></div><span>-</span></div></div>\n'
         '      <div class="abt"><div class="ab start" onclick="act(\'vajra\',\'start\')">Start</div><div class="ab stop" onclick="act(\'vajra\',\'stop\')">Stop</div><div class="ab restart" onclick="act(\'vajra\',\'restart\')">Restart</div></div>\n'
         '    </div>\n')
 GM = ("vajra:['vj_hold','vj_lots','vj_lot_size','vj_timeframe','vj_key','vj_atr','vj_hma','vj_orb_end',"
       "'vj_last_entry','vj_squareoff','vj_trail','vj_daily_loss']")
 def f_html(s):
     s = s.replace("18SMA · VWAP · 18SMA-Stocks", "18SMA · Vajra · 18SMA-Stocks")
+    s = s.replace("Opening Range, 20-min (PAPER)", "Opening Range, 20-min - AngelOne (PAPER)")
     if 'id="card-vajra"' not in s:
         s = sub1(r'    <div class="ac" id="card-vwap">.*?\n    </div>\n', CARD.replace("\\", "\\\\"), s, flags=re.S, what="html vwap card")
     s = s.replace('<div class="tt" id="ttpv" onclick="setTT(\'vwap\',this)">VWAP</div>',

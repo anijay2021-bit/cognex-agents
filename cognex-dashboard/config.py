@@ -26,7 +26,7 @@ AGENTS = {
         "db":           f"{BASE}/vajra-agent/cognex_agent.db",
         "log":          f"{BASE}/vajra-agent/logs/vajra.log",
         "strategies":   ["Sensex UT Bot + HMA + Opening-Range trend rider (20-min)"],
-        "broker_data":  "Fyers",
+        "broker_data":  "AngelOne",
         "broker_exec":  "Paper",
     },
     "stocks18": {

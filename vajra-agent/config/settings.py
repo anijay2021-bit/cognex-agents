@@ -8,8 +8,8 @@ IST = "Asia/Kolkata"
 MODE = "PAPER"                 # PAPER only - live orders are deliberately not implemented
 ACCOUNT = "Kiran - r14592"
 
-FYERS_CLIENT_ID = "FX2G3F1GB9-100"
-FYERS_TOKEN_PATH = "/home/anijay2021/fyers-auth-service/config/fyers_token.json"
+BROKER = "AngelOne"             # data + LTP from AngelOne SmartAPI; credentials in config/.env (same as straddle-agent)
+ANGEL_INDEX_TOKEN = "99919000"  # BSE SENSEX index token (refreshed from the scrip master each day)
 
 TELEGRAM_CONFIG = BASE / "config" / "telegram_config.json"
 DB_PATH = BASE / "cognex_agent.db"
@@ -40,4 +40,4 @@ DAILY_LOSS_LIMIT = 100000      # no new entries after this much closed loss toda
 MARKET_OPEN = "09:15"
 MARKET_CLOSE = "15:31"
 HISTORY_DAYS = 25              # calendar days of 1-min Sensex history for indicator warm-up
-MONITOR_EVERY_SEC = 3
+MONITOR_EVERY_SEC = 3          # one AngelOne LTP call per open position per loop

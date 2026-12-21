@@ -1,7 +1,7 @@
 # Vajra Agent - Sensex trend rider (PAPER)
 
 Replaces the retired VWAP agent (Dec 2026). Runs as systemd service `vajra-agent`
-on the `cognex-agent` VM, Kiran r14592, Fyers data, paper trades only.
+on the `cognex-agent` VM, Kiran r14592, AngelOne data (no Fyers), paper trades only.
 
 ## Strategy (from the 2023-2026 backtest)
 - Sensex spot, 20-minute bars counted from 09:15 (built from 1-minute candles).
@@ -18,8 +18,10 @@ The indicator code (`indicators.py`) reproduces the backtest signals exactly
 (80/80 signals for Nov-Dec 2026 using only a 25-day warm-up window).
 
 ## Files
-- `main.py` loop: monitors open trades every 3 s (WebSocket LTP), checks for a signal 20 s
-  after each bar closes (one Fyers history call per bar), Telegram on start / entry / exit /
+- `angel.py` AngelOne SmartAPI: login (MPIN + TOTP from `config/.env`, same as straddle-agent),
+  daily scrip master (Sensex BFO options), 1-min Sensex candles, LTP.
+- `main.py` loop: monitors open trades every 3 s (AngelOne LTP), checks for a signal 20 s
+  after each bar closes (one AngelOne candle call per bar), Telegram on start / entry / exit /
   warnings, day summary after 15:31.
 - `store.py` SQLite `cognex_agent.db` (dashboard schema + `signals` and `kv` tables).
 - `config/settings.py` all tunables; 12 of them are editable in the dashboard (Settings -> Vajra).

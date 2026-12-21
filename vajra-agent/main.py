@@ -1,4 +1,4 @@
-"""Vajra Agent - Sensex trend rider (PAPER).
+"""Vajra Agent - Sensex trend rider (PAPER) on AngelOne (Kiran r14592).
 
 Strategy (best setting from the 2023-2026 backtest, real icharts option prices):
   * Sensex spot 20-minute bars counted from 09:15 (built from 1-minute candles).
@@ -8,32 +8,26 @@ Strategy (best setting from the 2023-2026 backtest, real icharts option prices):
     Current-week expiry, one position at a time, no new entries from bars ending 15:00 or later.
   * Exit: 40% trailing stop from the option's highest price since entry, or the opposite UT flip,
     or (CARRY) expiry-day close / (INTRADAY) 15:15.
-Data: Fyers (shared request budget + WebSocket LTP from ~/cognex-shared). Alerts: Telegram.
+Data: AngelOne SmartAPI only (candles + LTP), no Fyers. Alerts: Telegram.
 """
-import datetime as dt, json, os, sys, time
+import datetime as dt, json, time
 import requests
 from zoneinfo import ZoneInfo
-from fyers_apiv3 import fyersModel
 
 import store
 import indicators as ind
+from angel import Angel
 from config import settings
-
-sys.path.insert(0, os.path.expanduser("~/cognex-shared"))
-import fyers_guard as guard
-from fyers_ws import LivePrices
 
 IST = ZoneInfo(settings.IST)
 NAME = "Vajra"
-_LIVE = None
-_LAST_REST = [0.0]
 _WARNED = set()
 
 
-# ---------------------------------------------------------------- utils
 def now(): return dt.datetime.now(IST)
 def hm_int(s): return int(s.replace(":", ""))
 def now_hm(): t = now(); return t.hour * 100 + t.minute
+def rs(x): return f"Rs {x:+,.0f}"
 
 
 def log(msg):
@@ -55,129 +49,45 @@ def warn_once(key, msg):
         _WARNED.add(k); log(msg); telegram(f"{NAME} WARNING: {msg}")
 
 
-def token():
-    return json.load(open(settings.FYERS_TOKEN_PATH))["token"]
+AO = Angel(log)
 
 
-def fyers():
-    return fyersModel.FyersModel(token=token(), is_async=False, client_id=settings.FYERS_CLIENT_ID, log_path="")
+def contract_for(t):
+    """Find the AngelOne contract (token) for a stored trade."""
+    for c in AO.contracts:
+        if c["symbol"] == t["symbol"]:
+            return c
+    return None
 
 
-def rs(x): return f"Rs {x:+,.0f}"
-
-
-# ---------------------------------------------------------------- prices
-def rest_quotes(symbols, kind):
-    out = {}
-    if not symbols or not guard.acquire(kind, telegram):
-        return out
-    try:
-        r = requests.get("https://api-t1.fyers.in/data/quotes",
-                         headers={"Authorization": f"{settings.FYERS_CLIENT_ID}:{token()}"},
-                         params={"symbols": ",".join(symbols)}, timeout=10).json()
-        if r.get("s") == "ok":
-            for d in r.get("d", []):
-                v = d.get("v", {})
-                if "lp" in v:
-                    out[d["n"]] = float(v["lp"])
-        else:
-            log(f"Quote not ok: {r.get('code')} {str(r.get('message'))[:80]}")
-    except Exception as e:
-        log(f"Quote error: {e}")
-    return out
-
-
-def get_prices(symbols, kind="exit"):
-    """WebSocket LTP first; budgeted REST (max every 15s) for anything stale."""
-    global _LIVE
-    if _LIVE is None:
-        _LIVE = LivePrices(settings.FYERS_CLIENT_ID, token, log)
-    prices, stale = {}, []
-    try:
-        _LIVE.sync(symbols)
-    except Exception as e:
-        log(f"WS sync error: {e}")
-    for s in symbols:
-        p = _LIVE.get(s)
-        (stale.append(s) if p is None else prices.__setitem__(s, p))
-    if stale and time.time() - _LAST_REST[0] >= 15:
-        _LAST_REST[0] = time.time()
-        prices.update(rest_quotes(stale, kind))
-    return prices
-
-
-# ---------------------------------------------------------------- data
-def fetch_spot_candles():
-    """1-min Sensex candles for the last HISTORY_DAYS, completed minutes only."""
-    if not guard.acquire("entry", telegram):
+def price_of(t):
+    c = contract_for(t)
+    if not c:
+        warn_once("nosym" + t["symbol"], f"{t['symbol']} not in AngelOne scrip master")
         return None
-    t = now()
-    r = fyers().history(data={
-        "symbol": settings.INDEX_SYMBOL, "resolution": "1", "date_format": "1",
-        "range_from": (t - dt.timedelta(days=settings.HISTORY_DAYS)).strftime("%Y-%m-%d"),
-        "range_to": t.strftime("%Y-%m-%d"), "cont_flag": "1"})
-    if r.get("s") != "ok" or not r.get("candles"):
-        warn_once("hist", f"Sensex history not available: {str(r)[:150]}")
-        return None
-    cur_min = t.replace(second=0, microsecond=0)
-    out = []
-    for ts, o, h, l, c, *_ in r["candles"]:
-        x = dt.datetime.fromtimestamp(ts, IST)
-        if x >= cur_min:
-            continue                      # still-forming minute
-        hm = x.hour * 100 + x.minute
-        if 915 <= hm <= 1529:
-            out.append((int(x.strftime("%Y%m%d")), hm, o, h, l, c))
-    return out
-
-
-def option_chain():
-    if not guard.acquire("entry", telegram):
-        return None
-    try:
-        j = requests.get("https://api-t1.fyers.in/data/options-chain-v3",
-                         headers={"Authorization": f"{settings.FYERS_CLIENT_ID}:{token()}"},
-                         params={"symbol": settings.INDEX_SYMBOL, "strikecount": 5}, timeout=10).json()
-    except Exception as e:
-        log(f"Option chain error: {e}"); return None
-    if j.get("s") != "ok":
-        log(f"Option chain not ok: {str(j)[:150]}"); return None
-    data = j.get("data", {})
-    exp = (data.get("expiryData") or [{}])[0]
-    expiry = None
-    try:
-        expiry = dt.datetime.fromtimestamp(int(exp["expiry"]), IST).date().isoformat()
-    except Exception:
-        try:
-            expiry = dt.datetime.strptime(exp.get("date", ""), "%d-%m-%Y").date().isoformat()
-        except Exception:
-            pass
-    rows = [r for r in data.get("optionsChain", []) if r.get("option_type") in ("CE", "PE")]
-    return {"expiry": expiry, "rows": rows}
+    return AO.ltp(c)
 
 
 # ---------------------------------------------------------------- trading
 def enter(side, spot, bar_tag):
-    ch = option_chain()
-    if not ch or not ch["rows"]:
-        warn_once("chain", "option chain unavailable - entry skipped"); return
-    k0 = round(spot / settings.STRIKE_STEP) * settings.STRIKE_STEP
-    cands = [r for r in ch["rows"] if r["option_type"] == side]
-    row = min(cands, key=lambda r: abs(float(r.get("strike_price", 0)) - k0))
-    sym = row["symbol"]
-    ltp = get_prices([sym], "entry").get(sym) or float(row.get("ltp") or 0)
+    if not AO.ensure():
+        warn_once("login", "AngelOne login failed - entry skipped"); return
+    c = AO.atm_option(spot, side)
+    if not c:
+        warn_once("noopt", f"no Sensex {side} contract found - entry skipped"); return
+    ltp = AO.ltp(c)
     if not ltp:
-        warn_once("noltp", f"no price for {sym} - entry skipped"); return
+        warn_once("noltp", f"no price for {c['symbol']} - entry skipped"); return
     qty = settings.LOTS * settings.LOT_SIZE
     trail = settings.TRAIL_PCT / 100.0
     sl = round(ltp * (1 - trail), 2) if trail > 0 else None
     reason = (f"UT flip {'BUY' if side == 'CE' else 'SELL'} on {settings.TIMEFRAME}-min bar {bar_tag}, "
               f"HMA {settings.HMA_LEN} {'rising' if side == 'CE' else 'falling'}, close beyond opening range. "
               f"Spot {spot:.0f}. Hold {settings.HOLD_MODE}, trail {settings.TRAIL_PCT:g}%.")
-    store.open_trade(sym, side, float(row.get("strike_price", k0)), ch["expiry"], qty, ltp, sl, reason, f"vajra-{bar_tag}")
-    log(f"ENTRY {side} {sym} @ {ltp} qty {qty} expiry {ch['expiry']} SL {sl} ({bar_tag})")
-    telegram(f"{NAME} ENTRY ({settings.MODE})\nBUY {sym}\nQty {qty} ({settings.LOTS} lots) @ {ltp}\n"
-             f"Expiry {ch['expiry']} | Spot {spot:.0f}\nTrailing SL {sl} ({settings.TRAIL_PCT:g}% from high)\n"
+    store.open_trade(c["symbol"], side, c["strike"], c["expiry"], qty, ltp, sl, reason, f"vajra-{bar_tag}")
+    log(f"ENTRY {side} {c['symbol']} @ {ltp} qty {qty} expiry {c['expiry']} SL {sl} ({bar_tag})")
+    telegram(f"{NAME} ENTRY ({settings.MODE})\nBUY {c['symbol']}\nQty {qty} ({settings.LOTS} lots) @ {ltp}\n"
+             f"Expiry {c['expiry']} | Spot {spot:.0f}\nTrailing SL {sl} ({settings.TRAIL_PCT:g}% from high)\n"
              f"Hold: {settings.HOLD_MODE}")
 
 
@@ -192,16 +102,16 @@ def monitor():
     opens = store.open_trades()
     if not opens:
         return
-    prices = get_prices([t["symbol"] for t in opens])
     hm, today = now_hm(), now().date().isoformat()
     trail = settings.TRAIL_PCT / 100.0
     for t in opens:
-        ltp = prices.get(t["symbol"])
+        ltp = price_of(t)
         if ltp is None:
             continue
+        store.put("ltp_" + str(t["id"]), ltp)
         pk = max(t.get("peak_price") or t["entry_price"], ltp)
         sl = round(pk * (1 - trail), 2) if trail > 0 else None
-        if pk != t.get("peak_price"):
+        if pk != t.get("peak_price") or sl != t.get("sl_price"):
             store.update_peak(t["id"], pk, sl); t["peak_price"] = pk
         if sl is not None and ltp <= sl:
             close(t, ltp, f"Trailing stop {settings.TRAIL_PCT:g}%")
@@ -212,19 +122,18 @@ def monitor():
 
 
 def process_bar(bars, sigs, i, candles):
-    b = bars[i]; d, bucket = b[0]
+    b = bars[i]; d, _ = b[0]
     end = b[4]; close_px = b[3]; s, hd = sigs[i]
     tag = f"{d}-{end:04d}"
+    store.put("last_bar_info", json.dumps({"bar": tag, "close": round(close_px, 2), "signal": s, "hma": hd}))
     if s == 0:
         return
     orb = ind.opening_range(candles, d, hm_int(settings.ORB_END))
     ok = ind.passes_filter(s, hd, close_px, orb, end, hm_int(settings.ORB_END))
     action = []
     for t in store.open_trades():
-        if (s > 0) != (t["underlying"].endswith("CE")):
-            px = get_prices([t["symbol"]]).get(t["symbol"])
-            if px is None:
-                px = rest_quotes([t["symbol"]], "exit").get(t["symbol"])
+        if (s > 0) != t["underlying"].endswith("CE"):
+            px = price_of(t)
             if px is not None:
                 close(t, px, "Opposite signal"); action.append("closed opposite")
             else:
@@ -243,7 +152,7 @@ def process_bar(bars, sigs, i, candles):
 
 
 def check_signals():
-    """Run once just after each 20-min bar closes."""
+    """Run once just after each bar closes."""
     t = now(); tf = settings.TIMEFRAME
     m = t.hour * 60 + t.minute
     bucket = (m - 1 - 555) // tf            # bucket of the minute that just finished
@@ -251,16 +160,16 @@ def check_signals():
         return
     end = ind.bar_end_hm(bucket, tf)
     end_m = (end // 100) * 60 + end % 100
-    if m < end_m + 1 or t.second < 20:      # wait for the bar last minute to be complete (+20s for data)
+    if m < end_m + 1 or t.second < 20:      # wait for the bar's last minute (+20 s for data)
         return
     key = f"{t.strftime('%Y%m%d')}-{bucket}"
     if store.get("last_bar") == key:
         return
     if m > end_m + 6:                        # restarted long after this bar closed - don't trade stale signals
         store.put("last_bar", key); return
-    candles = fetch_spot_candles()
+    candles = AO.candles_1m(settings.HISTORY_DAYS)
     if not candles:
-        return
+        warn_once("hist", "Sensex candles not available from AngelOne"); return
     bars = ind.build_bars(candles, tf)
     sigs = ind.ut_signals(bars, settings.UT_KEY, settings.UT_ATR, settings.HMA_LEN)
     d = int(t.strftime("%Y%m%d"))
@@ -287,14 +196,16 @@ def day_summary():
 def main():
     store.init()
     if settings.MODE != "PAPER":
-        log("Only PAPER mode is implemented - refusing to start"); telegram(f"{NAME}: only PAPER mode is implemented."); time.sleep(3600); return
-    log(f"{NAME} started mode={settings.MODE} tf={settings.TIMEFRAME} key={settings.UT_KEY} atr={settings.UT_ATR} "
-        f"hma={settings.HMA_LEN} hold={settings.HOLD_MODE} trail={settings.TRAIL_PCT}% lots={settings.LOTS}")
+        log("Only PAPER mode is implemented - refusing to start")
+        telegram(f"{NAME}: only PAPER mode is implemented."); time.sleep(3600); return
+    log(f"{NAME} started mode={settings.MODE} broker=AngelOne tf={settings.TIMEFRAME} key={settings.UT_KEY} "
+        f"atr={settings.UT_ATR} hma={settings.HMA_LEN} hold={settings.HOLD_MODE} trail={settings.TRAIL_PCT}% lots={settings.LOTS}")
+    ok = AO.ensure()
     opens = store.open_trades()
-    telegram(f"{NAME} Agent started ({settings.MODE})\nSensex {settings.TIMEFRAME}-min UT Bot {settings.UT_KEY:g}/{settings.UT_ATR} "
-             f"+ HMA {settings.HMA_LEN} + opening-range filter\nATM weekly CE/PE, {settings.LOTS} lots\n"
-             f"Exit: {settings.TRAIL_PCT:g}% trail / opposite signal / {settings.HOLD_MODE}\n"
-             f"Open positions: {len(opens)}")
+    telegram(f"{NAME} Agent started ({settings.MODE}, AngelOne {'login OK' if ok else 'LOGIN FAILED'})\n"
+             f"Sensex {settings.TIMEFRAME}-min UT Bot {settings.UT_KEY:g}/{settings.UT_ATR} + HMA {settings.HMA_LEN} "
+             f"+ opening-range filter\nATM weekly CE/PE, {settings.LOTS} lots\n"
+             f"Exit: {settings.TRAIL_PCT:g}% trail / opposite signal / {settings.HOLD_MODE}\nOpen positions: {len(opens)}")
     while True:
         try:
             t = now()
@@ -302,7 +213,7 @@ def main():
             if t.weekday() < 5 and hm_int(settings.MARKET_OPEN) <= hm < hm_int(settings.MARKET_CLOSE):
                 monitor()
                 check_signals()
-            elif t.weekday() < 5 and hm >= hm_int(settings.MARKET_CLOSE) and hm < 1600:
+            elif t.weekday() < 5 and hm_int(settings.MARKET_CLOSE) <= hm < 1600:
                 day_summary()
         except Exception as e:
             log(f"Loop error: {e}")

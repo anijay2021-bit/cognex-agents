@@ -36,7 +36,7 @@ rm -f $H/patch_vwap_targets.py
 # ---- 2. install Vajra ----
 D=$H/vajra-agent
 mkdir -p $D/logs $D/config
-for f in main.py indicators.py store.py requirements.txt patch_dashboard_vajra.py README.md config/__init__.py; do
+for f in main.py angel.py indicators.py store.py requirements.txt patch_dashboard_vajra.py README.md config/__init__.py; do
   install -m 644 "$R/vajra-agent/$f" "$D/$f"
 done
 # settings.py: first install only, so dashboard edits survive re-runs
@@ -46,6 +46,21 @@ if [ ! -f $D/config/telegram_config.json ]; then
   [ -n "$TG" ] && install -m 600 "$TG" $D/config/telegram_config.json && say "telegram config copied"
 fi
 rm -f /tmp/vajra_tg.json
+# AngelOne credentials (Kiran r14592) - same .env the straddle-agent uses
+if [ ! -f $D/config/.env ] && [ -f $H/straddle-agent/config/.env ]; then
+  install -m 600 $H/straddle-agent/config/.env $D/config/.env && say "AngelOne credentials copied from straddle-agent"
+fi
+# settings.py from the Fyers version -> switch broker keys (keeps dashboard-edited values)
+if grep -q '^FYERS_CLIENT_ID' $D/config/settings.py; then
+  python3 - "$D/config/settings.py" <<'PY'
+import sys
+p=sys.argv[1]; s=open(p).read()
+s=s.replace('FYERS_CLIENT_ID = "FX2G3F1GB9-100"\n','BROKER = "AngelOne"\nANGEL_INDEX_TOKEN = "99919000"\n')
+s=s.replace('FYERS_TOKEN_PATH = "/home/anijay2021/fyers-auth-service/config/fyers_token.json"\n','')
+open(p,'w').write(s)
+PY
+  say "settings.py switched to AngelOne"
+fi
 if [ ! -x $D/venv/bin/python3 ]; then
   say "creating venv"
   python3 -m venv $D/venv
