@@ -189,7 +189,7 @@ select.si{text-align:left;width:160px;cursor:pointer}
 </div>
 
 <div class="hdr">
-  <div class="logo"><div class="li">⚡</div><div><div class="lt">COGNEX Dashboard</div><div class="ls">18SMA · VWAP · 18SMA-Stocks</div></div></div>
+  <div class="logo"><div class="li">⚡</div><div><div class="lt">COGNEX Dashboard</div><div class="ls">18SMA · Vajra · 18SMA-Stocks</div></div></div>
   <div class="hr2">
     <div class="live-banner" id="live-banner">🔴 LIVE TRADING ACTIVE</div>
     <div class="mp">📋 PAPER MODE</div>
@@ -240,9 +240,9 @@ select.si{text-align:left;width:160px;cursor:pointer}
       <div class="atp"><div><div class="an">18SMA</div><div class="as2">Kiran - r14592 - 18 SMA + 2-Candle Breakout (PAPER)</div></div><div class="sp unknown" id="pill-sma18"><div class="spd"></div><span>-</span></div></div>
       <div class="abt"><div class="ab start" onclick="act('sma18','start')">Start</div><div class="ab stop" onclick="act('sma18','stop')">Stop</div><div class="ab restart" onclick="act('sma18','restart')">Restart</div></div>
     </div>
-    <div class="ac" id="card-vwap">
-      <div class="atp"><div><div class="an">VWAP</div><div class="as2">Kiran - r14592 - Session VWAP Mean Reversion (PAPER)</div></div><div class="sp unknown" id="pill-vwap"><div class="spd"></div><span>-</span></div></div>
-      <div class="abt"><div class="ab start" onclick="act('vwap','start')">Start</div><div class="ab stop" onclick="act('vwap','stop')">Stop</div><div class="ab restart" onclick="act('vwap','restart')">Restart</div></div>
+    <div class="ac" id="card-vajra">
+      <div class="atp"><div><div class="an">Vajra</div><div class="as2">Kiran - r14592 - Sensex UT Bot + HMA + Opening Range, 20-min (PAPER)</div></div><div class="sp unknown" id="pill-vajra"><div class="spd"></div><span>-</span></div></div>
+      <div class="abt"><div class="ab start" onclick="act('vajra','start')">Start</div><div class="ab stop" onclick="act('vajra','stop')">Stop</div><div class="ab restart" onclick="act('vajra','restart')">Restart</div></div>
     </div>
   </div>
 
@@ -298,7 +298,7 @@ select.si{text-align:left;width:160px;cursor:pointer}
         <button onclick="clearFilters()" style="height:32px;padding:0 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#64748b;font-size:13px;cursor:pointer">Clear</button>
       </div>
       <div style="margin-left:auto;display:flex;gap:6px">
-        <div class="tt active" id="ttp18" onclick="setTT('sma18',this)">18SMA</div><div class="tt" id="ttpv" onclick="setTT('vwap',this)">VWAP</div><div class="tt" id="ttps" onclick="setTT('stocks18',this)">18SMA-Stocks</div><div class="tt" id="ttpsd" onclick="setTT('straddle',this)">Straddle</div>
+        <div class="tt active" id="ttp18" onclick="setTT('sma18',this)">18SMA</div><div class="tt" id="ttpv" onclick="setTT('vajra',this)">Vajra</div><div class="tt" id="ttps" onclick="setTT('stocks18',this)">18SMA-Stocks</div><div class="tt" id="ttpsd" onclick="setTT('straddle',this)">Straddle</div>
       </div>
     </div>
   </div>
@@ -405,7 +405,7 @@ async function applyFilters(){
   const status=document.getElementById('f-status').value;
   const idx=document.getElementById('f-index').value;
   const body=document.getElementById('tr-body');
-  if(!G.sdQuiet)body.innerHTML='<tr><td colspan="12" class="es">Loading...</td></tr>';setHead(G.tt==='vwap');sdHead();
+  if(!G.sdQuiet)body.innerHTML='<tr><td colspan="12" class="es">Loading...</td></tr>';setHead(false);sdHead();
   try{
     let url=`${API}/api/data/filtered?`;
     if(from)url+=`date_from=${from}&`;
@@ -429,7 +429,7 @@ async function applyFilters(){
     const pe=document.getElementById('fs-pnl');
     if(pe){pe.textContent=(pnl>0?'+':pnl<0?'-':'')+'₹'+Math.abs(Math.round(pnl)).toLocaleString('en-IN');pe.className='pnl-val '+(pnl>0?'cg':pnl<0?'cr':'cgr');}
     if(!trades.length){body.innerHTML='<tr><td colspan="12" class="es">No trades found for this filter</td></tr>';return;}
-    if(G.tt==='vwap'){body.innerHTML=renderVwap(trades);return;}if(G.tt==='straddle'){body.innerHTML=renderStraddle(trades,sum);return;}
+    if(G.tt==='straddle'){body.innerHTML=renderStraddle(trades,sum);return;}
     body.innerHTML=trades.map(t=>{
       const pnl=t.pnl_rs||0,dir=(t.direction||'').toUpperCase();
       const ps=pnl?(pnl>0?'+':'')+'₹'+Math.round(pnl).toLocaleString('en-IN'):'—';
@@ -457,37 +457,6 @@ async function applyFilters(){
 }
 function setHead(v){const h=document.getElementById('tr-head');if(!h)return;if(!G.head0)G.head0=h.innerHTML;
   h.innerHTML=v?'<tr><th>Symbol</th><th>Direction</th><th>Strategy</th><th>Entry ₹</th><th>T1 ₹</th><th>T2 ₹</th><th>T3 ₹</th><th>Exit ₹ (T1 / T2 / T3)</th><th>Qty</th><th>P&L ₹</th><th>Status</th><th>Mode</th><th>Entry time</th><th>Exit time</th></tr>':G.head0;}
-function renderVwap(trades){
-  const g={},order=[];
-  trades.forEach(t=>{
-    const m=String(t.signal_id||'').match(/^(.*)-T([123])$/);
-    const key=m?m[1]:('r'+t.id),leg=m?+m[2]:1;
-    if(!g[key]){g[key]={legs:{},rows:[]};order.push(key);}
-    g[key].rows.push(t);g[key].legs[leg]=t;
-  });
-  const f=v=>v?'₹'+Number(v).toFixed(2):'—';
-  return order.map(k=>{
-    const rows=g[k].rows,a=rows[0],L=n=>g[k].legs[n];
-    const pnl=rows.reduce((s,t)=>s+(t.pnl_rs||0),0),qty=rows.reduce((s,t)=>s+(t.quantity||0),0);
-    const open=rows.some(t=>(t.status||'').toUpperCase()==='OPEN');
-    const st=open?'OPEN':(rows.every(t=>(t.status||'').toUpperCase()==='CLOSED')?'CLOSED':(a.status||'—'));
-    const tc=n=>{const t=L(n);if(!t)return'<td>—</td>';const hit=t.exit_price&&String(t.reason||'').toUpperCase().includes('TARGET');return'<td style="color:#2563eb">'+f(t.target_price)+(hit?' ✓':'')+'</td>';};
-    const ex=[1,2,3].map(n=>{const t=L(n);return t&&t.exit_price?Number(t.exit_price).toFixed(2):'—';}).join(' / ');
-    const ps=pnl?(pnl>0?'+':'')+'₹'+Math.round(pnl).toLocaleString('en-IN'):'—';
-    const pc=pnl>0?'cg':pnl<0?'cr':'cgr';
-    const dir=(a.direction||'').toUpperCase();
-    const xs=rows.map(t=>t.exit_time||'').filter(x=>x).sort().pop();
-    const et=(a.entry_time||'').slice(0,16).replace('T',' '),xt=(!open&&xs)?xs.slice(0,16).replace('T',' '):'—';
-    return '<tr><td class="ts3" style="font-size:11px">'+(a.symbol||'—').replace('NSE:','')+'</td>'
-      +'<td class="t'+(dir==='BUY'?'bu':'se')+'">'+dir+'</td>'
-      +'<td style="color:#64748b">'+(a.strategy_used||'—')+'</td>'
-      +'<td>₹'+(a.entry_price||0).toFixed(2)+'</td>'+tc(1)+tc(2)+tc(3)
-      +'<td>'+ex+'</td><td style="color:#94a3b8">'+qty+'</td><td class="'+pc+'">'+ps+'</td>'
-      +'<td><span class="bge b'+(st[0]||'p').toLowerCase()+'">'+st+'</span></td>'
-      +'<td><span class="bge bpa">'+(a.mode||'PAPER')+'</span></td>'
-      +'<td style="color:#94a3b8;font-size:11px">'+et+'</td><td style="color:#94a3b8;font-size:11px">'+xt+'</td></tr>';
-  }).join('');
-}
 // -- Straddle agent (patch_straddle2)
 function sdHead(){if(G.tt!=='straddle')return;document.getElementById('tr-head').innerHTML='<tr><th>Leg</th><th>Contract</th><th>Direction</th><th>Qty</th><th>Entry ₹</th><th>Exit / Live ₹</th><th>P&L ₹</th><th>Cumulative ₹</th><th>Status</th><th>Reason</th><th>Entry time</th><th>Exit time</th></tr>';}
 function renderStraddle(trades,sum){
@@ -607,12 +576,12 @@ async function toggleLive(group,action){
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 const GROUPS=[
-  {id:'sma18',label:'18SMA — Breakout Strategy'},{id:'stocks18',label:'18SMA-Stocks'},{id:'vwap',label:'VWAP — Mean Reversion'},{id:'straddle',label:'Straddle Agent'},
+  {id:'sma18',label:'18SMA — Breakout Strategy'},{id:'stocks18',label:'18SMA-Stocks'},{id:'vajra',label:'Vajra — Sensex Trend Rider'},{id:'straddle',label:'Straddle Agent'},
 ];
 const GMAP={
   stocks18:['s18s_scan_enabled','s18s_product','s18s_lots','s18s_min_price','s18s_signal_mode','s18s_timeframe','s18s_tgt_mode','s18s_tgt_value','s18s_sl_mode','s18s_sl_value','s18s_scan_until','s18s_squareoff'],
   straddle:['sd_lots','sd_entry','sd_roll','sd_min_days','sd_buy_sl','sd_max_loss'],
-  sma18:['s18_timeframe','s18_sl_mode','s18_sl_value','s18_target_mode','s18_target_value','s18_daily_loss','s18_nifty_lots','s18_nifty_lot_size','s18_banknifty_lots','s18_banknifty_lot_size','s18_sensex_lots','s18_sensex_lot_size'],vwap:['vwap_timeframe','vwap_sl_buffer','vwap_daily_loss','vwap_nifty_lots','vwap_nifty_lot_size','vwap_banknifty_lots','vwap_banknifty_lot_size','vwap_sensex_lots','vwap_sensex_lot_size'],
+  sma18:['s18_timeframe','s18_sl_mode','s18_sl_value','s18_target_mode','s18_target_value','s18_daily_loss','s18_nifty_lots','s18_nifty_lot_size','s18_banknifty_lots','s18_banknifty_lot_size','s18_sensex_lots','s18_sensex_lot_size'],vajra:['vj_hold','vj_lots','vj_lot_size','vj_timeframe','vj_key','vj_atr','vj_hma','vj_orb_end','vj_last_entry','vj_squareoff','vj_trail','vj_daily_loss'],
 };
 
 async function loadCfg(){

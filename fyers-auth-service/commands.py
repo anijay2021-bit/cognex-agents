@@ -1,7 +1,7 @@
 import sqlite3, subprocess, os, html, datetime
 H = os.path.expanduser("~")
-AG = {"vwap": ("vwap-agent", "vwap-agent.service"), "18sma": ("18sma-agent", "18sma-agent.service")}
-HELP = ("<b>COGNEX commands</b>\n/status - agents, open trades, today P&amp;L\n/positions - open trades\n/pnl - today P&amp;L by agent\n/trades - today's trades\n/monthpnlnf, /monthpnlbnf, /monthpnlsx - month-to-date P&amp;L per index\n/stop vwap|18sma|all\n/start vwap|18sma|all\n/help - this list\n\nFYERS_AUTH &lt;url&gt; - refresh Fyers token")
+AG = {"vajra": ("vajra-agent", "vajra-agent.service"), "18sma": ("18sma-agent", "18sma-agent.service")}
+HELP = ("<b>COGNEX commands</b>\n/status - agents, open trades, today P&amp;L\n/positions - open trades\n/pnl - today P&amp;L by agent\n/trades - today's trades\n/monthpnlnf, /monthpnlbnf, /monthpnlsx - month-to-date P&amp;L per index\n/stop vajra|18sma|all\n/start vajra|18sma|all\n/help - this list\n\nFYERS_AUTH &lt;url&gt; - refresh Fyers token")
 def _rows(d, q):
     try:
         c = sqlite3.connect(f"{H}/{d}/cognex_agent.db", timeout=5)
@@ -54,7 +54,7 @@ def trades():
 def ctl(action, arg):
     names = list(AG) if arg == "all" else ([arg] if arg in AG else [])
     if not names:
-        return f"Usage: /{action} vwap|18sma|all"
+        return f"Usage: /{action} vajra|18sma|all"
     out = []
     for n in names:
         d, s = AG[n]

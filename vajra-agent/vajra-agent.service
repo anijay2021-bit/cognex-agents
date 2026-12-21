@@ -1,0 +1,17 @@
+[Unit]
+Description=Vajra Agent - Sensex UT-HMA-ORB trend rider (PAPER, Kiran r14592, Fyers data)
+After=network-online.target fyers-auth-service.service
+
+[Service]
+Type=simple
+User=anijay2021
+WorkingDirectory=/home/anijay2021/vajra-agent
+ExecStart=/home/anijay2021/vajra-agent/venv/bin/python3 main.py
+Restart=always
+RestartSec=30
+StandardOutput=append:/home/anijay2021/vajra-agent/logs/vajra.log
+StandardError=append:/home/anijay2021/vajra-agent/logs/vajra.log
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

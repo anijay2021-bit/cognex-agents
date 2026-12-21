@@ -1,6 +1,6 @@
 """
 fyers-auth-service - standalone daily Fyers token owner for the whole COGNEX
-stack (nitin-agent, 18sma-agent, vwap-agent, prajnan-calendar-agent,
+stack (nitin-agent, 18sma-agent, vajra-agent, prajnan-calendar-agent,
 cognex-dashboard all read config/fyers_token.json from here).
 
 Replaces the auth-refresh role that used to live inside prajnan-agent's

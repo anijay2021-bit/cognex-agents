@@ -64,7 +64,8 @@ def restart_svc(svc):
 # If no file_map → JSON only
 S18 = f"{BASE}/18sma-agent/config/settings.py"
 S18S = f"{BASE}/18sma-stocks-agent/config/settings.py"
-VWAP = f"{BASE}/vwap-agent/config/settings.py"
+
+VJ = f"{BASE}/vajra-agent/config/settings.py"
 
 PARAMS = {
     # --- STRADDLE AGENT (added by patch_straddle2) - Paper/Live mode deliberately NOT editable here ---
@@ -100,16 +101,20 @@ PARAMS = {
     "s18_banknifty_lot_size": {"label":"BankNifty lot size","desc":"Units per BankNifty lot","group":"18SMA","section":"Risk management","dot":"dot-purple","type":"int","default":30,"unit":"","svc":"18sma-agent","file_map": (S18,"BANKNIFTY_LOT_SIZE","simple")},
     "s18_sensex_lots":      {"label":"Sensex lots","desc":"Lots per Sensex trade","group":"18SMA","section":"Risk management","dot":"dot-purple","type":"int","default":1,"unit":"lots","svc":"18sma-agent","file_map": (S18,"SENSEX_LOTS","simple")},
     "s18_sensex_lot_size":  {"label":"Sensex lot size","desc":"Units per Sensex lot","group":"18SMA","section":"Risk management","dot":"dot-purple","type":"int","default":20,"unit":"","svc":"18sma-agent","file_map": (S18,"SENSEX_LOT_SIZE","simple")},
-    # ---- VWAP ----
-    "vwap_timeframe": {"label":"Timeframe","desc":"Candle timeframe (minutes) for VWAP+SD bands","group":"VWAP","section":"Signal","dot":"dot-blue","type":"select","opts":["1","2","3","5","10","15","30","60"],"default":"5","unit":"min","svc":"vwap-agent","file_map": (VWAP,"TIMEFRAME","simple")},
-    "vwap_sl_buffer": {"label":"SL buffer","desc":"Stop loss = signal candle low - this buffer","group":"VWAP","section":"Target & stop loss","dot":"dot-amber","type":"float","default":5.0,"unit":"pts","svc":"vwap-agent","file_map": (VWAP,"SL_BUFFER_POINTS","simple")},
-    "vwap_daily_loss": {"label":"Daily loss limit","desc":"Stop trading if daily loss exceeds this","group":"VWAP","section":"Risk management","dot":"dot-purple","type":"int","default":20000,"unit":"INR","svc":"vwap-agent","file_map": (VWAP,"DAILY_LOSS_LIMIT","simple")},
-    "vwap_nifty_lots": {"label":"Nifty lots","desc":"Total lots per Nifty signal, split across 3 sub-positions","group":"VWAP","section":"Risk management","dot":"dot-purple","type":"int","default":3,"unit":"lots","svc":"vwap-agent","file_map": (VWAP,"NIFTY_LOTS","simple")},
-    "vwap_nifty_lot_size": {"label":"Nifty lot size","desc":"Units per Nifty lot","group":"VWAP","section":"Risk management","dot":"dot-purple","type":"int","default":65,"unit":"","svc":"vwap-agent","file_map": (VWAP,"NIFTY_LOT_SIZE","simple")},
-    "vwap_banknifty_lots": {"label":"BankNifty lots","desc":"Total lots per BankNifty signal, split across 3 sub-positions","group":"VWAP","section":"Risk management","dot":"dot-purple","type":"int","default":3,"unit":"lots","svc":"vwap-agent","file_map": (VWAP,"BANKNIFTY_LOTS","simple")},
-    "vwap_banknifty_lot_size": {"label":"BankNifty lot size","desc":"Units per BankNifty lot","group":"VWAP","section":"Risk management","dot":"dot-purple","type":"int","default":30,"unit":"","svc":"vwap-agent","file_map": (VWAP,"BANKNIFTY_LOT_SIZE","simple")},
-    "vwap_sensex_lots": {"label":"Sensex lots","desc":"Total lots per Sensex signal, split across 3 sub-positions","group":"VWAP","section":"Risk management","dot":"dot-purple","type":"int","default":3,"unit":"lots","svc":"vwap-agent","file_map": (VWAP,"SENSEX_LOTS","simple")},
-    "vwap_sensex_lot_size": {"label":"Sensex lot size","desc":"Units per Sensex lot","group":"VWAP","section":"Risk management","dot":"dot-purple","type":"int","default":20,"unit":"","svc":"vwap-agent","file_map": (VWAP,"SENSEX_LOT_SIZE","simple")},
+
+    # ---- VAJRA (Sensex UT-HMA-ORB trend rider) ----
+    "vj_hold": {"label":"Holding","desc":"CARRY = hold overnight until trailing stop / opposite signal / expiry-day close. INTRADAY = square off at the time below","group":"Vajra","section":"General","dot":"dot-teal","type":"select","default":"CARRY","unit":"","svc":"vajra-agent","opts":["CARRY","INTRADAY"],"file_map": (VJ,"HOLD_MODE","quoted")},
+    "vj_lots": {"label":"Lots","desc":"Lots per trade (Sensex lot = 20 qty)","group":"Vajra","section":"General","dot":"dot-teal","type":"int","default":10,"unit":"lots","svc":"vajra-agent","min":1,"max":50,"file_map": (VJ,"LOTS","simple")},
+    "vj_lot_size": {"label":"Lot size","desc":"Units per Sensex lot","group":"Vajra","section":"General","dot":"dot-teal","type":"int","default":20,"unit":"","svc":"vajra-agent","file_map": (VJ,"LOT_SIZE","simple")},
+    "vj_timeframe": {"label":"Timeframe","desc":"Bar size in minutes, counted from 09:15 (backtest best: 20)","group":"Vajra","section":"Signal","dot":"dot-blue","type":"select","default":"20","unit":"min","svc":"vajra-agent","opts":["10","15","20","30"],"file_map": (VJ,"TIMEFRAME","simple")},
+    "vj_key": {"label":"UT Bot key","desc":"UT Bot sensitivity (backtest best: 1)","group":"Vajra","section":"Signal","dot":"dot-blue","type":"float","default":1.0,"unit":"","svc":"vajra-agent","min":0.5,"max":5,"file_map": (VJ,"UT_KEY","simple")},
+    "vj_atr": {"label":"UT Bot ATR period","desc":"ATR period for the UT trailing line (backtest best: 10)","group":"Vajra","section":"Signal","dot":"dot-blue","type":"int","default":10,"unit":"","svc":"vajra-agent","min":1,"max":50,"file_map": (VJ,"UT_ATR","simple")},
+    "vj_hma": {"label":"HMA length","desc":"CE only when HMA rising, PE only when falling (backtest best: 55)","group":"Vajra","section":"Signal","dot":"dot-blue","type":"int","default":55,"unit":"","svc":"vajra-agent","min":5,"max":200,"file_map": (VJ,"HMA_LEN","simple")},
+    "vj_orb_end": {"label":"Opening range ends","desc":"Opening range = 1-min candles from 09:15 to this minute","group":"Vajra","section":"Signal","dot":"dot-blue","type":"time","default":"09:19","unit":"","svc":"vajra-agent","hhmm":True,"file_map": (VJ,"ORB_END","quoted")},
+    "vj_last_entry": {"label":"No entries from","desc":"Signals on bars ending at/after this time are not traded","group":"Vajra","section":"Timing","dot":"dot-blue","type":"time","default":"15:00","unit":"","svc":"vajra-agent","hhmm":True,"file_map": (VJ,"LAST_ENTRY","quoted")},
+    "vj_squareoff": {"label":"Intraday square-off","desc":"Used only when Holding = INTRADAY","group":"Vajra","section":"Timing","dot":"dot-blue","type":"time","default":"15:15","unit":"","svc":"vajra-agent","hhmm":True,"file_map": (VJ,"SQUAREOFF","quoted")},
+    "vj_trail": {"label":"Trailing stop","desc":"Exit when the option falls this % below its highest price since entry (0 = off)","group":"Vajra","section":"Target & stop loss","dot":"dot-amber","type":"float","default":40.0,"unit":"%","svc":"vajra-agent","min":0,"max":90,"file_map": (VJ,"TRAIL_PCT","simple")},
+    "vj_daily_loss": {"label":"Daily loss limit","desc":"No new entries after this much closed loss in a day","group":"Vajra","section":"Risk management","dot":"dot-purple","type":"int","default":100000,"unit":"INR","svc":"vajra-agent","file_map": (VJ,"DAILY_LOSS_LIMIT","simple")},
 
 }
 
